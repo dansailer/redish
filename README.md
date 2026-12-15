@@ -68,7 +68,7 @@ export REDIS_PASSWORD=mysecretpassword
 
 ## Development
 
-Tool versions (Go, golangci-lint, actionlint, zizmor, GoReleaser, syft, shellcheck) are pinned in [`mise.toml`](mise.toml).
+Tool versions are pinned in [`mise.toml`](mise.toml) and [`mise.lock`](mise.lock): golangci-lint, actionlint, zizmor, GoReleaser, syft and shellcheck directly, and Go via the `toolchain` line in [`go.mod`](go.mod).
 Install [mise](https://mise.jdx.dev/), then run `mise install`. `mise tasks` lists the available tasks; `mise run check` runs all checks.
 
 ### Building

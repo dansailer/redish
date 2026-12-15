@@ -1,6 +1,8 @@
 module github.com/dansailer/redish
 
-go 1.27.5
+go 1.26.0
+
+toolchain go1.27.5
 
 require (
 	github.com/chzyer/readline v1.5.1
