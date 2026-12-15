@@ -12,11 +12,10 @@ GOTOOLCHAIN = "local"
 
 [tools]
 "aqua:golangci/golangci-lint" = "2.16.0"
-"aqua:rhysd/actionlint" = "1.7.12"
 "aqua:goreleaser/goreleaser" = "2.20.6"
-"aqua:zizmorcore/zizmor" = "1.33.1"
 "aqua:koalaman/shellcheck" = "0.12.0"
 "aqua:anchore/syft" = "1.57.2" # used by goreleaser to generate SBOMs
+jactionlint = "2.7.2"
 
 [tasks.build]
 description = "Build ./redish"
@@ -24,8 +23,12 @@ env = { CGO_ENABLED = "0" }
 run = "go build -trimpath -o redish ."
 
 [tasks.test]
-description = "Run the tests with the race detector (needs Redis on localhost:6379)"
+description = "Run the tests with the race detector (integration tests use Redis at $REDIS_URL, default localhost:6379, and are skipped when it is unreachable)"
 run = "go test -race -count=1 ./..."
+
+[tasks.test-redis]
+description = "Start Redis 7 and 8 in containers (docker or podman) and run the tests and a smoke test against each"
+run = "./test-redis-connectivity.sh"
 
 [tasks.deps-check]
 description = "Verify Go module checksums and that go.mod/go.sum are tidy"
@@ -40,12 +43,8 @@ description = "Formatting check, go vet and golangci-lint"
 run = [{ task = "fmt-check" }, "go vet ./...", "golangci-lint run ./..."]
 
 [tasks.lint-actions]
-description = "Lint GitHub Actions workflows with actionlint (includes shellcheck)"
-run = "actionlint"
-
-[tasks.lint-zizmor]
-description = "Audit GitHub Actions workflows and Dependabot config with zizmor"
-run = "zizmor --offline ."
+description = "Lint and security-audit GitHub Actions workflows and Dependabot config with jactionlint (runs shellcheck on scripts)"
+run = "jactionlint"
 
 [tasks.vulncheck]
 description = "Scan code and dependencies for known vulnerabilities (govulncheck)"
@@ -60,12 +59,11 @@ description = "GoReleaser snapshot build (dry run, no publish, no signing)"
 run = "goreleaser release --snapshot --clean --skip=sign"
 
 [tasks.check]
-description = "Run every local check (tests need Redis on localhost:6379)"
+description = "Run every local check (start Redis on localhost:6379 or set REDIS_URL first, or the integration tests are skipped)"
 run = [
   { task = "deps-check" },
   { task = "lint" },
   { task = "lint-actions" },
-  { task = "lint-zizmor" },
   { task = "vulncheck" },
   { task = "goreleaser-check" },
   { task = "build" },

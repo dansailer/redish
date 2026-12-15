@@ -52,29 +52,7 @@ sboms:
 # checksums.txt is signed keyless with cosign (GitHub Actions OIDC) in
 # .github/workflows/release.yml, which uploads checksums.txt.sigstore.json.
 
+# The GitHub release and its notes are created by "gh release create
+# --generate-notes" in .github/workflows/release.yml; GoReleaser only builds.
 changelog:
-  use: github
-  sort: asc
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^ci:"
-      - "Merge pull request"
-  groups:
-    - title: Features
-      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
-      order: 0
-    - title: Bug fixes
-      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
-      order: 1
-    - title: Dependencies
-      regexp: '^.*?(deps|dependabot)|^Bump .+$'
-      order: 2
-    - title: Other
-      order: 999
-
-release:
-  github:
-    owner: dansailer
-    name: redish
+  disable: true

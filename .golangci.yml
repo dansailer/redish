@@ -13,6 +13,9 @@ linters:
     - errorlint
     - bodyclose
     - nolintlint
+    - sloglint
+    - usestdlibvars
+    - perfsprint
   settings:
     revive:
       rules:
