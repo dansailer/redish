@@ -3,8 +3,8 @@ name: CI
 on:
   push:
     branches: [main]
+  # Every pull request, also those stacked on another branch.
   pull_request:
-    branches: [main]
   workflow_dispatch:
 
 # Least privilege by default; jobs opt in to what they need.
@@ -86,9 +86,11 @@ jobs:
         run: mise run test
 
       - name: Test application connection
+        env:
+          REDIS_PASSWORD: testpassword123
         run: |
           echo "Testing application Redis connection..."
-          timeout 10s ./redish -uri localhost:6379 -password testpassword123 -commands "PING;SET app:test success;GET app:test"
+          timeout 10s ./redish -uri localhost:6379 -commands "PING;SET app:test success;GET app:test;DEL app:test"
 
   lint:
     name: lint
@@ -128,13 +130,9 @@ jobs:
       - name: Go formatting, vet and golangci-lint
         run: mise run lint
 
-      - name: actionlint and shellcheck
+      - name: jactionlint (workflow lint, security audit and shellcheck)
         if: ${{ !cancelled() }}
         run: mise run lint-actions
-
-      - name: zizmor (GitHub Actions security)
-        if: ${{ !cancelled() }}
-        run: mise run lint-zizmor
 
       - name: govulncheck
         if: ${{ !cancelled() }}

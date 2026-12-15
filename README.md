@@ -1,136 +1,157 @@
 # redish
 
-Quick, simple and small redis-cli written in GO
-
-Inspired by [Redli](https://github.com/IBM-Cloud/redli)
+Quick, simple and small Redis command line client written in Go, inspired by
+[Redli](https://github.com/IBM-Cloud/redli). One static binary for Linux,
+macOS and Windows, with TLS and Redis 6+ ACL users.
 
 ## Installation
+
+### Release binaries
+
+Download the archive for your platform from the
+[releases page](https://github.com/dansailer/redish/releases), check it
+(see [Verifying a release](#verifying-a-release)) and put `redish` on your `PATH`.
+
+```bash
+VERSION=v1.0.0   # pick the latest release
+curl -fsSLO "https://github.com/dansailer/redish/releases/download/${VERSION}/redish_Linux_x86_64.tar.gz"
+tar -xzf redish_Linux_x86_64.tar.gz redish
+```
+
+### With Go
 
 ```bash
 go install github.com/dansailer/redish@latest
 ```
 
-Or build from source:
-
-```bash
-git clone https://github.com/dansailer/redish.git
-cd redish
-go build -o redish main.go
-```
+`redish -version` then shows the module version and commit.
 
 ## Usage
 
-### Basic Connection
-
-```bash
-# Connect to local Redis
-./redish
-
-# Connect to remote Redis
-./redish -uri redis.example.com:6379
-
-# Connect with authentication
-./redish -uri redis.example.com:6379 -user myuser -password mypassword
-
-# Connect with TLS
-./redish -uri redis.example.com:6380 -tls
-
-# Connect with insecure TLS (skip certificate validation)
-./redish -uri redis.example.com:6380 -tls -insecure
+```text
+redish [flags]                     interactive, or read commands from stdin
+redish [flags] -commands "C1;C2"   run commands separated by ';'
+redish [flags] COMMAND [ARG...]    run one command
 ```
 
-### Command Line Execution
+### Flags
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `-uri` | `localhost:6379` | Server as `host:port`, or a `redis://`, `rediss://` or `unix://` URL, e.g. `rediss://user@redis.example.com:6380/2` |
+| `-user` | | Username (Redis 6+ ACL). Overrides the user of a URL |
+| `-password` | | Password. Visible in the process list and shell history, prefer `REDIS_PASSWORD` |
+| `-db` | `0` | Database number. Overrides the database of a URL |
+| `-tls` | `false` | Use TLS (implied by `rediss://` and `-cacert`) |
+| `-cacert` | | PEM file with the CA certificates to trust instead of the system roots |
+| `-insecure` | `false` | Skip TLS certificate verification. Unsafe, for testing only |
+| `-commands` | | Commands to run, separated by `;` |
+| `-logLevel` | `warn` | `debug`, `info`, `warn` or `error` (logs go to stderr) |
+| `-version` | | Print the version and exit |
+| `-h`, `-help` | | Print the help and exit |
+
+Precedence: explicit flags, then the `-uri` URL, then the environment.
+
+### Environment variables
+
+| Variable | Description |
+|----------|-------------|
+| `REDIS_PASSWORD` | Password, used when neither `-password` nor the `-uri` URL sets one |
+
+### Examples
 
 ```bash
-# Execute single command
-./redish -commands "PING"
+# Interactive session with a local Redis (exit with "exit", "quit", Ctrl-D or Ctrl-C)
+redish
 
-# Execute multiple commands
-./redish -commands "SET key value;GET key;DEL key"
+# Remote server with an ACL user; the password comes from the environment
+export REDIS_PASSWORD='s3cret'
+redish -uri redis.example.com:6379 -user app
+
+# TLS, verified against the system roots or your own CA
+redish -uri rediss://redis.example.com:6380
+redish -uri redis.example.com:6380 -tls -cacert ca.pem
+
+# One command, or several
+redish GET mykey
+redish -commands 'SET greeting "hello world";GET greeting;DEL greeting'
+
+# A script from a file or a pipe, one or more commands per line
+redish < commands.txt
 ```
 
-### Environment Variables
+### Quoting
+
+Arguments are separated by whitespace and commands by `;`, also in
+interactive mode and on stdin. Use quotes for values with spaces or `;`:
+`"..."` supports the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\xHH`; `'...'` is
+literal (only `\'` is an escape). Arguments given on the command line
+(`redish SET k "a b"`) are passed as they are, after your shell's quoting.
+
+### Output and exit codes
+
+Replies go to stdout, one value per line: nested arrays are indented by two
+spaces per level, maps (for example `HGETALL`) are printed as key and value
+lines sorted by key, and a missing value prints `nil`. Errors go to stderr as
+`(error) ...`.
+
+| Code | Meaning |
+|------|---------|
+| 0 | Success |
+| 1 | Connection failed, or a command returned an error (with `-commands`, arguments or stdin; all commands still run) |
+| 2 | Invalid flags or configuration |
+| 130 | Interrupted by Ctrl-C or SIGTERM |
+
+redish uses a single connection, so `SELECT`, `MULTI`/`EXEC` and `WATCH` work
+across commands. It never resends a command after a network error, and it has
+no read timeout, so blocking commands such as `BLPOP key 0` wait like in
+redis-cli; Ctrl-C aborts them.
+
+## Verifying a release
+
+Each release has `checksums.txt`, a keyless cosign signature of it
+(`checksums.txt.sigstore.json`), an SPDX SBOM per archive, and GitHub build
+provenance attestations.
 
 ```bash
-# Set password via environment variable
-export REDIS_PASSWORD=mysecretpassword
-./redish -uri redis.example.com:6379
-```
+# Provenance of an archive (GitHub CLI)
+gh attestation verify redish_Linux_x86_64.tar.gz --repo dansailer/redish
 
-## Testing
-
-### Quick Local Test
-
-```bash
-# Run the test script (requires Docker or Podman)
-./test-redis-connectivity.sh
+# Signature of checksums.txt, then the archive against it
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/dansailer/redish/\.github/workflows/release\.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  checksums.txt
+sha256sum --check --ignore-missing checksums.txt
 ```
 
 ## Development
 
-Tool versions are pinned in [`mise.toml`](mise.toml) and [`mise.lock`](mise.lock): golangci-lint, actionlint, zizmor, GoReleaser, syft and shellcheck directly, and Go via the `toolchain` line in [`go.mod`](go.mod).
-Install [mise](https://mise.jdx.dev/), then run `mise install`. `mise tasks` lists the available tasks; `mise run check` runs all checks.
-
-### Building
-
-```bash
-go build -o redish main.go
-# or
-mise run build
-```
-
-### Checks
-
-```bash
-mise run lint          # gofmt, go vet, golangci-lint
-mise run lint-actions  # actionlint + shellcheck
-mise run lint-zizmor   # zizmor workflow security audit
-mise run vulncheck     # govulncheck
-mise run test          # tests (needs Redis on localhost:6379)
-```
+See [CONTRIBUTING.md](CONTRIBUTING.md). In short: install [mise](https://mise.jdx.dev/),
+run `mise install`, start Redis, and run `mise run check`.
 
 ## Releasing
 
-This repository uses Goreleaser in CI to build cross-platform binaries, create archives, generate checksums, and publish a GitHub release.
+Releases are built by [.github/workflows/release.yml](.github/workflows/release.yml)
+when a `v*` tag is pushed (release tags are protected):
 
-CI behavior
-
-- The GitHub Actions workflow triggers on pushed tags matching `v*`.
-- A `release-test` job runs first (it starts a `redis` service for integration tests, on Redis 7 and 8). If tests pass, the `build` job builds the archives, SPDX SBOMs and `checksums.txt` with GoReleaser, and the `publish` job signs `checksums.txt` keyless with cosign, creates build provenance attestations and publishes the GitHub release.
-
-Triggering a release (normal flow)
-
-1. Create a signed or annotated tag locally, for example:
+1. The tests run against Redis 7 and 8.
+2. GoReleaser builds reproducible archives, SBOMs and `checksums.txt` without publishing.
+3. A separate job signs `checksums.txt` with cosign (GitHub OIDC), attests build
+   provenance and creates the GitHub release with generated notes.
 
 ```bash
-git tag -a v1.2.3 -m "Release v1.2.3"
+git tag -s v1.2.3 -m "v1.2.3"   # or -a for an annotated tag
 git push origin v1.2.3
 ```
 
-1. The Actions workflow will run on the pushed tag and publish artifacts to a GitHub release.
+`mise run snapshot` builds the same artifacts locally without publishing or signing.
+Do not publish from your machine; releases come only from CI.
 
-Running goreleaser locally (dry run)
+## Security
 
-- Install goreleaser: https://goreleaser.com/install/
-- To test a release locally without publishing, run:
-
-```bash
-goreleaser release --snapshot --clean
-# or
-mise run snapshot
-```
-
-Publishing locally (be careful — this will attempt to publish to GitHub):
-
-```bash
-GITHUB_TOKEN=ghp_xxx goreleaser release --rm-dist
-```
-
-Notes
-
-- The CI jobs run a Redis container to satisfy integration tests. When running tests locally, make sure Redis is running on `127.0.0.1:6379` (or adapt tests).
-- The goreleaser configuration is in `.goreleaser.yaml`. Adjust it if you need different archive names, signatures, or additional artifacts.
+Report vulnerabilities privately, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-See [LICENSE](LICENSE) file for details.
+MIT, see [LICENSE](LICENSE).

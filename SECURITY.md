@@ -19,6 +19,16 @@ can see the report. Please include:
 
 You will get an acknowledgement within 5 working days. Fixes are released as a new patch version and noted in the release notes.
 
+## Using redish safely
+
+- Pass the password with `REDIS_PASSWORD`, not `-password` or a URL: command
+  line arguments are visible to other users in the process list and end up in
+  shell history.
+- Use TLS (`-tls` or `rediss://`) for anything that leaves your machine. For a
+  private CA, use `-cacert ca.pem` rather than `-insecure`, which turns off
+  certificate verification and allows man-in-the-middle attacks.
+- redish never logs passwords, also not with `-logLevel debug`.
+
 ## Verifying releases
 
 Release archives ship with `checksums.txt`, SPDX SBOMs and GitHub build provenance attestations.
@@ -26,3 +36,4 @@ Release archives ship with `checksums.txt`, SPDX SBOMs and GitHub build provenan
 
 - Provenance: `gh attestation verify <archive> --repo dansailer/redish`
 - Signature: `cosign verify-blob --bundle checksums.txt.sigstore.json --certificate-identity-regexp "^https://github.com/dansailer/redish/\\.github/workflows/release\\.yml@refs/tags/v" --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt`
+- Archive: `sha256sum --check --ignore-missing checksums.txt`
