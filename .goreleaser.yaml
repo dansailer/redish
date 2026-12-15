@@ -1,3 +1,4 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
 # vim: set ts=2 sw=2 tw=0 fo=cnqoj
 version: 2
 
@@ -9,6 +10,10 @@ builds:
     binary: redish
     env:
       - CGO_ENABLED=0
+    # Reproducible builds: fixed module timestamps from the commit.
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    flags:
+      - -trimpath
     goos:
       - linux
       - windows
@@ -20,9 +25,7 @@ builds:
       - -s -w
       - -X main.version={{.Tag}}
       - -X main.commit={{.Commit}}
-      - -X main.date={{.Date}}
-    flags:
-      - -trimpath
+      - -X main.date={{.CommitDate}}
 
 archives:
   - formats: [tar.gz]
@@ -37,13 +40,39 @@ archives:
       - goos: windows
         formats: [zip]
 
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+# SBOMs (SPDX JSON) generated with syft, one per archive.
+sboms:
+  - id: archive
+    artifacts: archive
+
+# checksums.txt is signed keyless with cosign (GitHub Actions OIDC) in
+# .github/workflows/release.yml, which uploads checksums.txt.sigstore.json.
+
 changelog:
-  use: git
+  use: github
   sort: asc
   filters:
     exclude:
       - "^docs:"
       - "^test:"
+      - "^ci:"
+      - "Merge pull request"
+  groups:
+    - title: Features
+      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
+      order: 0
+    - title: Bug fixes
+      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
+      order: 1
+    - title: Dependencies
+      regexp: '^.*?(deps|dependabot)|^Bump .+$'
+      order: 2
+    - title: Other
+      order: 999
 
 release:
   github:

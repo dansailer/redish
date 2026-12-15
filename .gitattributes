@@ -1,0 +1,15 @@
+# Normalize line endings
+* text=auto eol=lf
+
+# Go
+*.go text eol=lf diff=golang
+go.mod text eol=lf
+go.sum text eol=lf
+
+# Scripts
+*.sh text eol=lf
+
+# Binary release artifacts
+*.gz binary
+*.zip binary
+*.exe binary
