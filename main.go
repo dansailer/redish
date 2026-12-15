@@ -58,6 +58,7 @@ func main() {
 	if *useTls {
 		tlsConfig = &tls.Config{}
 		if *insecure {
+			// #nosec G402 -- skipping verification is the documented purpose of the -insecure flag.
 			tlsConfig.InsecureSkipVerify = true
 		}
 	}

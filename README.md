@@ -68,10 +68,25 @@ export REDIS_PASSWORD=mysecretpassword
 
 ## Development
 
+Tool versions (Go, golangci-lint, actionlint, zizmor, GoReleaser, syft, shellcheck) are pinned in [`mise.toml`](mise.toml).
+Install [mise](https://mise.jdx.dev/), then run `mise install`. `mise tasks` lists the available tasks; `mise run check` runs all checks.
+
 ### Building
 
 ```bash
 go build -o redish main.go
+# or
+mise run build
+```
+
+### Checks
+
+```bash
+mise run lint          # gofmt, go vet, golangci-lint
+mise run lint-actions  # actionlint + shellcheck
+mise run lint-zizmor   # zizmor workflow security audit
+mise run vulncheck     # govulncheck
+mise run test          # tests (needs Redis on localhost:6379)
 ```
 
 ## Releasing
@@ -81,7 +96,7 @@ This repository uses Goreleaser in CI to build cross-platform binaries, create a
 CI behavior
 
 - The GitHub Actions workflow triggers on pushed tags matching `v*`.
-- A `test` job runs first (it starts a `redis` service for integration tests). If tests pass, the `build_release` job runs goreleaser to produce artifacts and publish the release.
+- A `release-test` job runs first (it starts a `redis` service for integration tests, on Redis 7 and 8). If tests pass, the `build` job builds the archives, SPDX SBOMs and `checksums.txt` with GoReleaser, and the `publish` job signs `checksums.txt` keyless with cosign, creates build provenance attestations and publishes the GitHub release.
 
 Triggering a release (normal flow)
 
@@ -100,7 +115,9 @@ Running goreleaser locally (dry run)
 - To test a release locally without publishing, run:
 
 ```bash
-goreleaser release --snapshot --rm-dist
+goreleaser release --snapshot --clean
+# or
+mise run snapshot
 ```
 
 Publishing locally (be careful — this will attempt to publish to GitHub):
@@ -111,8 +128,8 @@ GITHUB_TOKEN=ghp_xxx goreleaser release --rm-dist
 
 Notes
 
-- The CI job runs a Redis container to satisfy integration tests. When running tests locally, make sure Redis is running on `127.0.0.1:6379` (or adapt tests).
-- The goreleaser configuration is in `.goreleaser.yml`. Adjust it if you need different archive names, signatures, or additional artifacts.
+- The CI jobs run a Redis container to satisfy integration tests. When running tests locally, make sure Redis is running on `127.0.0.1:6379` (or adapt tests).
+- The goreleaser configuration is in `.goreleaser.yaml`. Adjust it if you need different archive names, signatures, or additional artifacts.
 
 ## License
 
