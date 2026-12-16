@@ -11,8 +11,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/chzyer/readline"
+	"github.com/ergochat/readline"
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/term"
 )
 
 // Exit codes.
@@ -81,7 +82,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		code, _ := s.runCommands(ctx, cmds)
 		return code
 	}
-	if f, ok := stdin.(*os.File); ok && readline.IsTerminal(int(f.Fd())) {
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
 		return s.interactive(ctx)
 	}
 	return s.runScript(ctx, stdin)

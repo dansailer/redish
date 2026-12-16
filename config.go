@@ -10,23 +10,29 @@ import (
 	"log/slog"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 	"github.com/redis/go-redis/v9/maintnotifications"
 )
 
+// defaultDialTimeout is go-redis's default, made explicit because it is a flag default.
+const defaultDialTimeout = 5 * time.Second
+
 // config holds the parsed command line.
 type config struct {
-	uri      string
-	user     string
-	password string
-	db       int
-	tls      bool
-	insecure bool
-	caCert   string
-	logLevel string
-	commands string
-	version  bool
+	uri         string
+	user        string
+	password    string
+	db          int
+	tls         bool
+	insecure    bool
+	caCert      string
+	logLevel    string
+	timeout     time.Duration
+	dialTimeout time.Duration
+	commands    string
+	version     bool
 
 	dbSet bool     // -db was given explicitly, so it overrides the database of a URL
 	args  []string // positional arguments: one command, e.g. "GET key"
@@ -42,6 +48,8 @@ func newFlagSet(cfg *config) *flag.FlagSet {
 	fs.BoolVar(&cfg.tls, "tls", false, "Use TLS (implied by a rediss:// URL and by -cacert)")
 	fs.StringVar(&cfg.caCert, "cacert", "", "PEM file with CA certificates to trust for TLS instead of the system roots")
 	fs.BoolVar(&cfg.insecure, "insecure", false, "Skip TLS certificate verification (unsafe, for testing only)")
+	fs.DurationVar(&cfg.timeout, "timeout", 0, "Maximum wait for each reply, e.g. 5s or 2m. 0 means no limit, so blocking commands like BLPOP work")
+	fs.DurationVar(&cfg.dialTimeout, "dialTimeout", defaultDialTimeout, "Maximum time to establish the connection (including TLS), e.g. 5s")
 	fs.StringVar(&cfg.logLevel, "logLevel", "warn", "Log level: debug, info, warn or error")
 	fs.StringVar(&cfg.commands, "commands", "", "Commands to run, separated by ';', e.g. \"SET k v;GET k\"")
 	fs.BoolVar(&cfg.version, "version", false, "Print the version and exit")
@@ -60,6 +68,9 @@ func parseArgs(args []string) (*config, error) {
 			cfg.dbSet = true
 		}
 	})
+	if cfg.timeout < 0 || cfg.dialTimeout <= 0 {
+		return nil, errors.New("-timeout must not be negative and -dialTimeout must be positive")
+	}
 	cfg.args = fs.Args()
 	if cfg.commands != "" && len(cfg.args) > 0 {
 		return nil, errors.New("use either -commands or a command as arguments, not both")
@@ -126,10 +137,14 @@ func (c *config) redisOptions(getenv func(string) string, logger *slog.Logger) (
 	// CLIENT settings must apply to the following commands, so never spread
 	// commands over a pool.
 	opts.PoolSize = 1
-	// No read deadline, like redis-cli: blocking commands (BLPOP k 10,
-	// XREAD BLOCK, ...) must not fail after the default 3 seconds. Ctrl-C
-	// still aborts a command that waits too long.
+	opts.DialTimeout = c.dialTimeout
+	// By default no read deadline, like redis-cli: blocking commands
+	// (BLPOP k 10, XREAD BLOCK, ...) must not fail after go-redis's default
+	// of 3 seconds. Ctrl-C still aborts a command that waits too long.
 	opts.ReadTimeout = -1
+	if c.timeout > 0 {
+		opts.ReadTimeout = c.timeout
+	}
 	// Never resend a command after a network error: it may already have been
 	// executed (e.g. INCR or LPUSH), and the user can simply run it again.
 	opts.MaxRetries = -1

@@ -45,6 +45,8 @@ redish [flags] COMMAND [ARG...]    run one command
 | `-tls` | `false` | Use TLS (implied by `rediss://` and `-cacert`) |
 | `-cacert` | | PEM file with the CA certificates to trust instead of the system roots |
 | `-insecure` | `false` | Skip TLS certificate verification. Unsafe, for testing only |
+| `-timeout` | `0` | Maximum wait for each reply, a Go duration such as `5s` or `2m`. `0` means no limit. Also applies to blocking commands, so keep it above their own timeout |
+| `-dialTimeout` | `5s` | Maximum time to establish the connection, including the TLS handshake |
 | `-commands` | | Commands to run, separated by `;` |
 | `-logLevel` | `warn` | `debug`, `info`, `warn` or `error` (logs go to stderr) |
 | `-version` | | Print the version and exit |
@@ -103,9 +105,9 @@ lines sorted by key, and a missing value prints `nil`. Errors go to stderr as
 | 130 | Interrupted by Ctrl-C or SIGTERM |
 
 redish uses a single connection, so `SELECT`, `MULTI`/`EXEC` and `WATCH` work
-across commands. It never resends a command after a network error, and it has
-no read timeout, so blocking commands such as `BLPOP key 0` wait like in
-redis-cli; Ctrl-C aborts them.
+across commands. It never resends a command after a network error. By default it
+has no read timeout, so blocking commands such as `BLPOP key 0` wait like in
+redis-cli and Ctrl-C aborts them; `-timeout 10s` limits the wait for every reply.
 
 ## Verifying a release
 

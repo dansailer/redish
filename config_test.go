@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseArgs(t *testing.T) {
@@ -23,6 +24,11 @@ func TestParseArgs(t *testing.T) {
 	}
 	if _, err := parseArgs([]string{"-commands", "PING", "GET", "k"}); err == nil {
 		t.Error("-commands with positional command: want an error")
+	}
+	for _, bad := range [][]string{{"-timeout", "-1s"}, {"-dialTimeout", "0"}, {"-timeout", "abc"}} {
+		if _, err := parseArgs(bad); err == nil {
+			t.Errorf("parseArgs(%q): want an error", bad)
+		}
 	}
 	cfg, err := parseArgs([]string{"-db", "0", "GET", "k"})
 	if err != nil {
@@ -50,6 +56,9 @@ func TestRedisOptions(t *testing.T) {
 		wantDB       int
 		wantTLS      bool
 		wantInsecure bool
+
+		wantReadTimeout time.Duration // zero means "no limit" (-1)
+		wantDialTimeout time.Duration // zero means the default
 	}{
 		{name: "defaults", getenv: noEnv, wantAddr: "localhost:6379"},
 		{name: "host and port", args: []string{"-uri", "redis.example.com:6380", "-db", "3"}, getenv: noEnv, wantAddr: "redis.example.com:6380", wantDB: 3},
@@ -63,8 +72,30 @@ func TestRedisOptions(t *testing.T) {
 		{name: "tls and insecure", args: []string{"-tls", "-insecure"}, getenv: noEnv, wantAddr: "localhost:6379", wantTLS: true, wantInsecure: true},
 		{name: "insecure alone does not enable TLS", args: []string{"-insecure"}, getenv: noEnv, wantAddr: "localhost:6379"},
 	}
+	tests = append(tests,
+		struct {
+			name         string
+			args         []string
+			getenv       func(string) string
+			wantAddr     string
+			wantUser     string
+			wantPassword string
+			wantDB       int
+			wantTLS      bool
+			wantInsecure bool
+
+			wantReadTimeout time.Duration
+			wantDialTimeout time.Duration
+		}{name: "timeouts", args: []string{"-timeout", "2m", "-dialTimeout", "1500ms"}, getenv: noEnv, wantAddr: "localhost:6379", wantReadTimeout: 2 * time.Minute, wantDialTimeout: 1500 * time.Millisecond},
+	)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
+			if tt.wantReadTimeout == 0 {
+				tt.wantReadTimeout = -1
+			}
+			if tt.wantDialTimeout == 0 {
+				tt.wantDialTimeout = defaultDialTimeout
+			}
 			cfg, err := parseArgs(tt.args)
 			if err != nil {
 				t.Fatal(err)
@@ -87,8 +118,8 @@ func TestRedisOptions(t *testing.T) {
 					t.Errorf("MinVersion = %x, want at least TLS 1.2", opts.TLSConfig.MinVersion)
 				}
 			}
-			if opts.PoolSize != 1 || opts.MaxRetries != -1 || opts.ReadTimeout != -1 {
-				t.Errorf("session settings: PoolSize=%d MaxRetries=%d ReadTimeout=%v", opts.PoolSize, opts.MaxRetries, opts.ReadTimeout)
+			if opts.PoolSize != 1 || opts.MaxRetries != -1 || opts.ReadTimeout != tt.wantReadTimeout || opts.DialTimeout != tt.wantDialTimeout {
+				t.Errorf("session settings: PoolSize=%d MaxRetries=%d ReadTimeout=%v DialTimeout=%v", opts.PoolSize, opts.MaxRetries, opts.ReadTimeout, opts.DialTimeout)
 			}
 		})
 	}

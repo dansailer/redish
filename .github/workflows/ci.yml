@@ -21,6 +21,8 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      REDIS_PASSWORD: testpassword123 # not a secret: a throwaway Redis that only lives for this job
     strategy:
       fail-fast: false
       matrix:
@@ -32,19 +34,6 @@ jobs:
           - redis-version: '7-alpine'
             redis-image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
 
-    services:
-      redis:
-        image: ${{ matrix.redis-image }}
-        ports:
-          - 6379:6379
-        env:
-          REDIS_PASSWORD: testpassword123
-        options: >-
-          --health-cmd "redis-cli -a testpassword123 ping"
-          --health-start-period 20s
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
 
     steps:
       - name: Harden runner
@@ -56,6 +45,12 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Start Redis with a password
+        uses: ./.github/actions/start-redis
+        with:
+          image: ${{ matrix.redis-image }}
+          password: ${{ env.REDIS_PASSWORD }}
 
       # Installs the tools pinned in mise.toml / mise.lock and caches them.
       - name: Set up mise
@@ -81,16 +76,18 @@ jobs:
         run: mise run build
 
       - name: Run all tests
-        env:
-          REDIS_PASSWORD: testpassword123
         run: mise run test
 
-      - name: Test application connection
-        env:
-          REDIS_PASSWORD: testpassword123
+      - name: Test application connection (password from REDIS_PASSWORD)
         run: |
-          echo "Testing application Redis connection..."
           timeout 10s ./redish -uri localhost:6379 -commands "PING;SET app:test success;GET app:test;DEL app:test"
+
+      - name: Test that a missing or wrong password is rejected
+        env:
+          REDIS_PASSWORD: ""
+        run: |
+          if timeout 10s ./redish -uri localhost:6379 PING; then echo "::error::connected without a password"; exit 1; fi
+          if timeout 10s ./redish -uri localhost:6379 -password wrong PING; then echo "::error::connected with a wrong password"; exit 1; fi
 
   lint:
     name: lint

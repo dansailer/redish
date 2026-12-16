@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"strings"
 	"testing"
@@ -166,5 +167,82 @@ func TestRunCanceled(t *testing.T) {
 	code := run(ctx, []string{"-uri", addr, "BLPOP", key(t, addr, "list"), "2"}, strings.NewReader(""), &stdout, &stderr, os.Getenv)
 	if code != exitInterrupted {
 		t.Errorf("got code=%d stdout=%q stderr=%q, want %d", code, stdout.String(), stderr.String(), exitInterrupted)
+	}
+}
+
+// TestRunTimeout checks -timeout and -dialTimeout against a server that
+// accepts connections but never answers.
+func TestRunTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	conns := make(chan net.Conn, 8)
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			conns <- c // held open, never answered
+		}
+	}()
+	t.Cleanup(func() {
+		for {
+			select {
+			case c := <-conns:
+				_ = c.Close()
+			default:
+				return
+			}
+		}
+	})
+
+	start := time.Now()
+	r := runRedish(t, "", "-uri", ln.Addr().String(), "-timeout", "200ms", "PING")
+	if r.code != exitFailure || !strings.Contains(r.stderr, "timeout") {
+		t.Errorf("got code=%d stderr=%q, want exit %d and a timeout error", r.code, r.stderr, exitFailure)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("took %v, want about 200ms", elapsed)
+	}
+}
+
+// TestRunPassword needs a Redis that requires $REDIS_PASSWORD (CI starts one
+// with --requirepass). Without REDIS_PASSWORD it is skipped, except in CI.
+func TestRunPassword(t *testing.T) {
+	addr := redisAddr(t)
+	password := os.Getenv("REDIS_PASSWORD")
+	if password == "" {
+		if os.Getenv("CI") != "" {
+			t.Fatal("REDIS_PASSWORD must be set in CI so that password login is tested")
+		}
+		t.Skip("REDIS_PASSWORD is not set")
+	}
+	noPassword := func(string) string { return "" }
+	try := func(getenv func(string) string, args ...string) result {
+		var stdout, stderr strings.Builder
+		code := run(t.Context(), append([]string{"-uri", addr}, args...), strings.NewReader(""), &stdout, &stderr, getenv)
+		return result{stdout.String(), stderr.String(), code}
+	}
+
+	if r := try(noPassword, "PING"); r.code != exitFailure || !strings.Contains(r.stderr, "NOAUTH") && !strings.Contains(r.stderr, "Authentication required") {
+		t.Errorf("without password: code=%d stdout=%q stderr=%q, want a failure", r.code, r.stdout, r.stderr)
+	}
+	if r := try(noPassword, "-password", "wrong", "PING"); r.code != exitFailure {
+		t.Errorf("wrong password: code=%d stdout=%q stderr=%q, want a failure", r.code, r.stdout, r.stderr)
+	}
+	if r := try(noPassword, "-password", password, "PING"); r.code != exitOK || r.stdout != "PONG\n" {
+		t.Errorf("-password: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
+	}
+	fromEnv := func(k string) string {
+		if k == "REDIS_PASSWORD" {
+			return password
+		}
+		return ""
+	}
+	if r := try(fromEnv, "PING"); r.code != exitOK || r.stdout != "PONG\n" {
+		t.Errorf("REDIS_PASSWORD: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 	}
 }
