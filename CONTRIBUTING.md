@@ -21,10 +21,16 @@ Unit tests need nothing. The integration tests use Redis at `$REDIS_URL`
 (default `localhost:6379`, password from `REDIS_PASSWORD`) and are skipped when
 it is unreachable, except in CI (`CI` set), where that is a failure.
 
+CI runs Redis 7 and 8 **with a password** (`REDIS_PASSWORD`), so the password
+login is tested. The official image ignores a `REDIS_PASSWORD` variable, so CI
+starts it with `--requirepass` through [`.github/actions/start-redis`](.github/actions/start-redis/action.yml).
+`TestRunPassword` runs only when `REDIS_PASSWORD` is set. Locally:
+
 ```bash
-docker run -d --rm --name redis -p 127.0.0.1:6379:6379 redis:8-alpine
-# or: redis-server --daemonize yes
-mise run test-redis   # Redis 7 and 8 in containers, tests and a smoke test
+mise run test-redis   # Redis 7 and 8 in containers with a password: tests and a smoke test
+# or, with your own Redis:
+docker run -d --rm --name redis -p 127.0.0.1:6379:6379 redis:8-alpine redis-server --requirepass secret
+REDIS_PASSWORD=secret mise run test
 ```
 
 ## Checks
@@ -36,6 +42,7 @@ mise run test-redis   # Redis 7 and 8 in containers, tests and a smoke test
 | `mise run deps-check` | `go mod verify` and `go mod tidy -diff` |
 | `mise run lint` | gofmt, `go vet`, golangci-lint (gosec, revive, errorlint, sloglint, ...) |
 | `mise run lint-actions` | [jactionlint](https://github.com/jdx/jactionlint): workflow and Dependabot lint, security audit, shellcheck |
+| `mise run lint-actions-online` | the same with `--online`: impostor commits, vulnerable or archived actions, version comments that do not match the pin. Not part of `check`; runs weekly and on workflow changes in [jactionlint-online.yml](.github/workflows/jactionlint-online.yml). Set `GITHUB_TOKEN` (any token, no scopes) to avoid the 60 requests per hour limit |
 | `mise run vulncheck` | govulncheck |
 | `mise run goreleaser-check` | validates `.goreleaser.yaml` |
 | `mise run build` | builds `./redish` |
@@ -50,7 +57,7 @@ One `main` package at the repository root, so `go install github.com/dansailer/r
 |------|---------|
 | `main.go` | signal handling and exit code only |
 | `run.go` | `run()`: the whole program, testable with injected stdin, stdout, stderr and env |
-| `config.go` | flags, precedence, `redis.Options`, TLS, logger |
+| `config.go` | flags, precedence, `redis.Options` (TLS, timeouts), logger |
 | `parse.go` | splitting input into commands and arguments (quotes, escapes) |
 | `format.go` | printing replies (RESP2 and RESP3 types) |
 | `version.go` | version from ldflags or `debug.ReadBuildInfo` |

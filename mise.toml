@@ -46,6 +46,10 @@ run = [{ task = "fmt-check" }, "go vet ./...", "golangci-lint run ./..."]
 description = "Lint and security-audit GitHub Actions workflows and Dependabot config with jactionlint (runs shellcheck on scripts)"
 run = "jactionlint"
 
+[tasks.lint-actions-online]
+description = "jactionlint with the online checks (impostor commits, known-vulnerable or archived actions, version comments). Uses GITHUB_TOKEN or GH_TOKEN when set"
+run = "jactionlint --online=strict --strict-exit"
+
 [tasks.vulncheck]
 description = "Scan code and dependencies for known vulnerabilities (govulncheck)"
 run = "go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./..."
